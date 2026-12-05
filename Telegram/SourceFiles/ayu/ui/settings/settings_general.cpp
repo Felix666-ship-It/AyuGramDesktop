@@ -206,13 +206,6 @@ void BuildQoLToggles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 		.setter = &AyuSettings::setDisableNotificationsDelay,
 	});
 
-	ayu.addSettingToggle({
-		.id = u"ayu/batchDownloadSubfolders"_q,
-		.title = tr::ayu_BatchDownloadSubfolderOption(),
-		.getter = &AyuSettings::batchDownloadSubfoldersForSeparateGroups,
-		.setter = &AyuSettings::setBatchDownloadSubfoldersForSeparateGroups,
-	});
-
 	ayu.addSlider({
 		.id = u"ayu/batchDownloadConcurrency"_q,
 		.title = rpl::single(u"批量下载最大并发数"_q),

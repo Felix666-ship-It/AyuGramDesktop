@@ -291,7 +291,6 @@ public:
 	[[nodiscard]] bool materialSwitches() const { return _materialSwitches.current(); }
 	[[nodiscard]] bool removeMessageTail() const { return _removeMessageTail.current(); }
 	[[nodiscard]] bool disableNotificationsDelay() const { return _disableNotificationsDelay.current(); }
-	[[nodiscard]] bool batchDownloadSubfoldersForSeparateGroups() const { return _batchDownloadSubfoldersForSeparateGroups.current(); }
 	[[nodiscard]] int batchDownloadConcurrency() const {
 		return std::clamp(_batchDownloadConcurrency.current(), 1, 64);
 	}
@@ -383,7 +382,6 @@ public:
 	void setMaterialSwitches(bool val);
 	void setRemoveMessageTail(bool val);
 	void setDisableNotificationsDelay(bool val);
-	void setBatchDownloadSubfoldersForSeparateGroups(bool val);
 	void setBatchDownloadConcurrency(int val);
 	void setDefaultWeChatThemeApplied(bool val);
 	void setLocalPremium(bool val);
@@ -658,7 +656,6 @@ private:
 	rpl::variable<bool> _materialSwitches = true;
 	rpl::variable<bool> _removeMessageTail = false;
 	rpl::variable<bool> _disableNotificationsDelay = true;
-	rpl::variable<bool> _batchDownloadSubfoldersForSeparateGroups = false;
 	rpl::variable<int> _batchDownloadConcurrency = 12;
 	rpl::variable<bool> _defaultWeChatThemeApplied = false;
 	rpl::variable<bool> _localPremium = false;

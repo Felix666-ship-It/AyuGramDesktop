@@ -675,12 +675,6 @@ void AyuSettings::setDisableNotificationsDelay(bool val) {
 	save();
 }
 
-void AyuSettings::setBatchDownloadSubfoldersForSeparateGroups(bool val) {
-	if (_batchDownloadSubfoldersForSeparateGroups.current() == val) return;
-	_batchDownloadSubfoldersForSeparateGroups = val;
-	save();
-}
-
 void AyuSettings::setBatchDownloadConcurrency(int val) {
 	val = std::clamp(val, 1, 64);
 	if (_batchDownloadConcurrency.current() == val) return;
@@ -1121,7 +1115,6 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"materialSwitches", s._materialSwitches.current()},
 		{"removeMessageTail", s._removeMessageTail.current()},
 		{"disableNotificationsDelay", s._disableNotificationsDelay.current()},
-		{"batchDownloadSubfoldersForSeparateGroups", s._batchDownloadSubfoldersForSeparateGroups.current()},
 		{"batchDownloadConcurrency", s._batchDownloadConcurrency.current()},
 		{"defaultWeChatThemeApplied", s._defaultWeChatThemeApplied.current()},
 		{"localPremium", s._localPremium.current()},
@@ -1228,7 +1221,6 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._materialSwitches = j.value("materialSwitches", defaults._materialSwitches.current());
 	s._removeMessageTail = j.value("removeMessageTail", defaults._removeMessageTail.current());
 	s._disableNotificationsDelay = j.value("disableNotificationsDelay", true);
-	s._batchDownloadSubfoldersForSeparateGroups = j.value("batchDownloadSubfoldersForSeparateGroups", false);
 	s._batchDownloadConcurrency = std::clamp(
 		j.value("batchDownloadConcurrency", 12),
 		1,
