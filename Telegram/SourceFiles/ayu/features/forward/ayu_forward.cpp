@@ -27,40 +27,62 @@
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/text/text_utilities.h"
 
+#include <algorithm>
+#include <mutex>
+
 namespace AyuForward {
 
 std::unordered_map<PeerId, std::shared_ptr<ForwardState>> forwardStates;
 
-bool isForwarding(const PeerId &id) {
-	const auto fwState = forwardStates.find(id);
-	if (id.value && fwState != forwardStates.end()) {
-		const auto &state = *fwState->second;
+namespace {
 
-		return state.state != ForwardState::State::Finished
-			&& state.currentChunk < state.totalChunks
-			&& !state.stopRequested
-			&& ((state.totalChunks && state.totalMessages) || state.state == ForwardState::State::Downloading);
+[[nodiscard]] std::mutex &ForwardStatesMutex() {
+	static auto result = std::mutex();
+	return result;
+}
+
+[[nodiscard]] std::shared_ptr<ForwardState> LookupForwardState(
+		const PeerId &id) {
+	const auto lock = std::lock_guard(ForwardStatesMutex());
+	const auto i = forwardStates.find(id);
+	return (i != forwardStates.end()) ? i->second : nullptr;
+}
+
+void StoreForwardState(
+		const PeerId &id,
+		std::shared_ptr<ForwardState> state) {
+	const auto lock = std::lock_guard(ForwardStatesMutex());
+	forwardStates[id] = std::move(state);
+}
+
+} // namespace
+
+bool isForwarding(const PeerId &id) {
+	if (!id.value) {
+		return false;
 	}
-	return false;
+	const auto state = LookupForwardState(id);
+	return state
+		&& state->state != ForwardState::State::Finished
+		&& state->currentChunk < state->totalChunks
+		&& !state->stopRequested
+		&& ((state->totalChunks && state->totalMessages)
+			|| state->state == ForwardState::State::Downloading);
 }
 
 void cancelForward(const PeerId &id, const Main::Session &session) {
-	const auto fwState = forwardStates.find(id);
-	if (fwState != forwardStates.end()) {
-		fwState->second->stopRequested = true;
-		fwState->second->updateBottomBar(session, &id, ForwardState::State::Finished);
+	const auto state = LookupForwardState(id);
+	if (state) {
+		state->stopRequested = true;
+		state->updateBottomBar(session, &id, ForwardState::State::Finished);
 	}
 }
 
 std::pair<QString, QString> stateName(const PeerId &id) {
-	const auto fwState = forwardStates.find(id);
-
-
-	if (fwState == forwardStates.end()) {
+	const auto state = LookupForwardState(id);
+	if (!state) {
 		return std::make_pair(QString(), QString());
 	}
-
-	const auto state = fwState->second;
 
 	QString messagesString = tr::ayu_AyuForwardStatusSentCount(tr::now,
 															   lt_count1,
@@ -99,12 +121,73 @@ std::pair<QString, QString> stateName(const PeerId &id) {
 
 void ForwardState::updateBottomBar(const Main::Session &session, const PeerId *peer, const State &st) {
 	state = st;
-	auto peerCopy = *peer;
-	crl::on_main([&, peerCopy]
+	if (!peer) {
+		return;
+	}
+	const auto peerCopy = *peer;
+	const auto sessionPtr = &session;
+	crl::on_main([sessionPtr, peerCopy]
 	{
-		session.changes().peerUpdated(session.data().peer(peerCopy), Data::PeerUpdate::Flag::Rights);
+		if (const auto loaded = sessionPtr->data().peerLoaded(peerCopy)) {
+			sessionPtr->changes().peerUpdated(
+				not_null<PeerData*>(loaded),
+				Data::PeerUpdate::Flag::Rights);
+		}
 	});
 }
+
+namespace {
+
+[[nodiscard]] int GroupEndIndex(
+		const std::vector<not_null<HistoryItem*>> &items,
+		int index) {
+	const auto groupId = items[index]->groupId();
+	if (!groupId.value) {
+		return index + 1;
+	}
+	auto end = index + 1;
+	while (end < int(items.size())
+		&& items[end]->groupId() == groupId) {
+		++end;
+	}
+	return end;
+}
+
+[[nodiscard]] TextWithEntities CombineGroupText(
+		const std::vector<not_null<HistoryItem*>> &items,
+		int from,
+		int till) {
+	auto result = TextWithEntities();
+	for (auto i = from; i != till; ++i) {
+		const auto &text = items[i]->originalText();
+		if (text.text.isEmpty()) {
+			continue;
+		}
+		if (!result.text.isEmpty()) {
+			result.append(QChar('\n'));
+		}
+		result.append(text);
+	}
+	return result;
+}
+
+[[nodiscard]] std::vector<not_null<HistoryItem*>> SortedByConversation(
+		const std::vector<not_null<HistoryItem*>> &items) {
+	auto result = items;
+	std::stable_sort(
+		result.begin(),
+		result.end(),
+		[](not_null<HistoryItem*> left, not_null<HistoryItem*> right) {
+			const auto &l = left->fullId();
+			const auto &r = right->fullId();
+			return (l.peer.value != r.peer.value)
+				? (l.peer.value < r.peer.value)
+				: (l.msg.bare < r.msg.bare);
+		});
+	return result;
+}
+
+} // namespace
 
 static Ui::PreparedList prepareMedia(not_null<Main::Session*> session,
 									 const std::vector<not_null<HistoryItem*>> &items,
@@ -215,13 +298,16 @@ void sendMedia(
 		mediaType = SendMediaType::Photo;
 	}
 
+	auto caption = std::move(message.textWithTags);
+	auto firstGroup = true;
 	for (auto &group : bundle->groups) {
 		AyuSync::sendDocumentSync(
 			session,
 			group,
 			mediaType,
-			std::move(message.textWithTags),
+			firstGroup ? std::move(caption) : TextWithTags(),
 			message.action);
+		firstGroup = false;
 	}
 }
 
@@ -262,7 +348,7 @@ void intelligentForward(
 		history->setForwardDraft(topicRootId, monoforumPeerId, {});
 	});
 
-	const auto items = draft.items;
+	const auto items = SortedByConversation(draft.items);
 	if (items.empty()) {
 		return;
 	}
@@ -295,7 +381,7 @@ void intelligentForward(
 	chunks.push_back(currentChunk);
 
 	auto state = std::make_shared<ForwardState>(chunks.size());
-	forwardStates[peer->id] = state;
+	StoreForwardState(peer->id, state);
 
 
 	for (const auto &chunk : chunks) {
@@ -323,7 +409,7 @@ void forwardMessages(
 	const Api::SendAction &action,
 	bool forwardState,
 	const Data::ResolvedForwardDraft &draft) {
-	const auto items = draft.items;
+	const auto items = SortedByConversation(draft.items);
 	const auto history = action.history;
 	const auto peer = history->peer;
 
@@ -337,12 +423,16 @@ void forwardMessages(
 	std::shared_ptr<ForwardState> state;
 
 	if (forwardState) {
-		state = std::make_shared<ForwardState>(*forwardStates[peer->id]);
+		if (const auto existing = LookupForwardState(peer->id)) {
+			state = std::make_shared<ForwardState>(*existing);
+		} else {
+			state = std::make_shared<ForwardState>(1);
+		}
 	} else {
 		state = std::make_shared<ForwardState>(1);
 	}
 
-	forwardStates[peer->id] = state;
+	StoreForwardState(peer->id, state);
 
 	std::unordered_map<uint64, uint64> groupIds;
 
@@ -417,7 +507,16 @@ void forwardMessages(
 			}
 		}
 
-		auto extractedText = extractText(item);
+		const auto groupEnd = GroupEndIndex(items, i);
+		auto extractedText = TextWithTags();
+		if (groupEnd > i + 1) {
+			const auto combined = CombineGroupText(items, i, groupEnd);
+			extractedText.text = combined.text;
+			extractedText.tags = TextUtilities::ConvertEntitiesToTextTags(
+				combined.entities);
+		} else {
+			extractedText = extractText(item);
+		}
 		if (extractedText.empty() && !mediaDownloadable(item->media())) {
 			continue;
 		}
