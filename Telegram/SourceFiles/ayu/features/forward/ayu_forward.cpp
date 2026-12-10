@@ -142,11 +142,13 @@ namespace {
 		const std::vector<not_null<HistoryItem*>> &items,
 		int index) {
 	const auto groupId = items[index]->groupId();
-	if (!groupId.value) {
+	if (groupId.empty()) {
 		return index + 1;
 	}
+	const auto peer = items[index]->fullId().peer;
 	auto end = index + 1;
 	while (end < int(items.size())
+		&& items[end]->fullId().peer == peer
 		&& items[end]->groupId() == groupId) {
 		++end;
 	}
@@ -174,6 +176,9 @@ namespace {
 [[nodiscard]] std::vector<not_null<HistoryItem*>> SortedByConversation(
 		const std::vector<not_null<HistoryItem*>> &items) {
 	auto result = items;
+	// Group by session first, then keep the original conversation order by
+	// message id. Album members share adjacent ids, so a group stays
+	// contiguous without ever being ordered by the random group id.
 	std::stable_sort(
 		result.begin(),
 		result.end(),
@@ -225,13 +230,15 @@ static Ui::PreparedList prepareMedia(not_null<Main::Session*> session,
 
 	append(media);
 
-	if (!groupId.value) {
+	if (groupId.empty()) {
 		return list;
 	}
+	const auto peer = startItem->fullId().peer;
 
 	for (int k = i + 1; k < items.size(); ++k) {
 		const auto nextItem = items[k];
-		if (nextItem->groupId() != groupId) {
+		if (nextItem->fullId().peer != peer
+			|| nextItem->groupId() != groupId) {
 			break;
 		}
 		if (const auto nextMedia = nextItem->media()) {
@@ -573,6 +580,7 @@ void forwardMessages(
 				if (!message.textWithTags.empty()) {
 					AyuSync::sendMessageSync(session, std::move(message));
 				}
+				i = groupEnd - 1;
 				continue;
 			}
 
@@ -601,9 +609,10 @@ void forwardMessages(
 				groupMedia.front(),
 				std::move(message),
 				way.sendImagesAsPhotos());
+			i = groupEnd - 1;
 		}
 		// if there are grouped messages
-		// "i" is incremented in prepareMedia
+		// the whole group is handled at once, so skip its other members
 	}
 	state->updateBottomBar(*session, &peer->id, ForwardState::State::Finished);
 }
