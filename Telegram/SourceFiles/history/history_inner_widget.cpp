@@ -142,6 +142,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/features/batch_download/batch_download.h"
+#include "ayu/features/forward/ayu_forward.h"
 #include "ayu/features/filters/filters_cache_controller.h"
 #include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/ui/settings/filters/edit_filter.h"
@@ -3514,9 +3515,28 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 		}
 		if (isUponSelected > 1) {
 			if (selectedState.count > 0 && selectedState.canForwardCount == selectedState.count) {
-				_menu->addAction(tr::lng_context_forward_selected(tr::now), [=] {
-					_widget->forwardSelected();
-				}, &st::menuIconForward);
+				auto forwardMenu = base::make_unique_q<Ui::PopupMenu>(
+					_menu.get(),
+					st::popupMenuWithIcons);
+				const auto forwardIds = getSelectedItems();
+				forwardMenu->addAction(u"普通重发"_q, [=] {
+					AyuForward::StartForward(
+						controller,
+						forwardIds,
+						AyuForward::ForwardMode::Native,
+						crl::guard(this, [=] { _widget->clearSelected(); }));
+				});
+				forwardMenu->addAction(u"自动下载重发"_q, [=] {
+					AyuForward::StartForward(
+						controller,
+						forwardIds,
+						AyuForward::ForwardMode::AutoDownload,
+						crl::guard(this, [=] { _widget->clearSelected(); }));
+				});
+				_menu->addAction(
+					tr::lng_context_forward_selected(tr::now),
+					std::unique_ptr<Ui::PopupMenu>(forwardMenu.release()),
+					&st::menuIconForward);
 			}
 			if (selectedState.count > 0 && selectedState.canDeleteCount == selectedState.count) {
 				_menu->addAction(tr::lng_context_delete_selected(tr::now), [=] {
@@ -3557,9 +3577,26 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			const auto blockSender = item->history()->peer->isRepliesChat();
 			if (isUponSelected != -2) {
 				if (item->allowsForward() && !IsAnchoredEphemeral(item)) {
-					_menu->addAction(tr::lng_context_forward_msg(tr::now), [=] {
-						forwardItem(itemId);
-					}, &st::menuIconForward);
+					auto forwardMenu = base::make_unique_q<Ui::PopupMenu>(
+						_menu.get(),
+						st::popupMenuWithIcons);
+					const auto forwardIds = MessageIdsList{ itemId };
+					forwardMenu->addAction(u"普通重发"_q, [=] {
+						AyuForward::StartForward(
+							controller,
+							forwardIds,
+							AyuForward::ForwardMode::Native);
+					});
+					forwardMenu->addAction(u"自动下载重发"_q, [=] {
+						AyuForward::StartForward(
+							controller,
+							forwardIds,
+							AyuForward::ForwardMode::AutoDownload);
+					});
+					_menu->addAction(
+						tr::lng_context_forward_msg(tr::now),
+						std::unique_ptr<Ui::PopupMenu>(forwardMenu.release()),
+						&st::menuIconForward);
 				}
 				if (HistoryView::CanAddOfferToMessage(item)) {
 					_menu->addAction(tr::lng_context_add_offer(tr::now), [=] {
@@ -3844,9 +3881,28 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 		}
 		if (isUponSelected > 1) {
 			if (selectedState.count > 0 && selectedState.count == selectedState.canForwardCount) {
-				_menu->addAction(tr::lng_context_forward_selected(tr::now), [=] {
-					_widget->forwardSelected();
-				}, &st::menuIconForward);
+				auto forwardMenu = base::make_unique_q<Ui::PopupMenu>(
+					_menu.get(),
+					st::popupMenuWithIcons);
+				const auto forwardIds = getSelectedItems();
+				forwardMenu->addAction(u"普通重发"_q, [=] {
+					AyuForward::StartForward(
+						controller,
+						forwardIds,
+						AyuForward::ForwardMode::Native,
+						crl::guard(this, [=] { _widget->clearSelected(); }));
+				});
+				forwardMenu->addAction(u"自动下载重发"_q, [=] {
+					AyuForward::StartForward(
+						controller,
+						forwardIds,
+						AyuForward::ForwardMode::AutoDownload,
+						crl::guard(this, [=] { _widget->clearSelected(); }));
+				});
+				_menu->addAction(
+					tr::lng_context_forward_selected(tr::now),
+					std::unique_ptr<Ui::PopupMenu>(forwardMenu.release()),
+					&st::menuIconForward);
 			}
 			if (selectedState.count > 0 && selectedState.count == selectedState.canDeleteCount) {
 				_menu->addAction(tr::lng_context_delete_selected(tr::now), [=] {

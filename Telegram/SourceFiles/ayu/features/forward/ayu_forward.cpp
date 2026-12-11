@@ -27,6 +27,8 @@
 #include "styles/style_boxes.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/text/text_utilities.h"
+#include "window/window_peer_menu.h"
+#include "window/window_session_controller.h"
 
 #include <algorithm>
 #include <mutex>
@@ -40,6 +42,9 @@ namespace AyuForward {
 std::unordered_map<PeerId, std::shared_ptr<ForwardState>> forwardStates;
 
 namespace {
+
+std::atomic<AyuForward::ForwardMode> CurrentModeValue
+	= AyuForward::ForwardMode::Default;
 
 [[nodiscard]] std::mutex &ForwardStatesMutex() {
 	static auto result = std::mutex();
@@ -111,6 +116,32 @@ void LoadForwardedMarks() {
 }
 
 } // namespace
+
+void SetForwardMode(ForwardMode mode) {
+	CurrentModeValue.store(mode);
+}
+
+ForwardMode CurrentForwardMode() {
+	return CurrentModeValue.load();
+}
+
+void ResetForwardMode() {
+	CurrentModeValue.store(ForwardMode::Default);
+}
+
+void StartForward(
+		not_null<Window::SessionController*> controller,
+		MessageIdsList ids,
+		ForwardMode mode,
+		Fn<void()> onStarted) {
+	SetForwardMode(mode);
+	Window::ShowForwardMessagesBox(
+		controller,
+		std::move(ids),
+		onStarted
+			? std::move(onStarted)
+			: Fn<void()>([] {}));
+}
 
 bool isForwarding(const PeerId &id) {
 	if (!id.value) {

@@ -6,12 +6,34 @@
 // Copyright @Radolyn, 2026
 #pragma once
 
+#include "base/basic_types.h"
+#include "data/data_types.h"
 #include "history/history.h"
 #include "main/main_session.h"
 
 #include <atomic>
 
+namespace Window {
+class SessionController;
+} // namespace Window
+
 namespace AyuForward {
+
+enum class ForwardMode {
+	Default,
+	Native,
+	AutoDownload,
+};
+
+void SetForwardMode(ForwardMode mode);
+[[nodiscard]] ForwardMode CurrentForwardMode();
+void ResetForwardMode();
+void StartForward(
+	not_null<Window::SessionController*> controller,
+	MessageIdsList ids,
+	ForwardMode mode,
+	Fn<void()> onStarted = nullptr);
+
 bool isForwarding(const PeerId &id);
 void cancelForward(const PeerId &id, const Main::Session &session);
 std::pair<QString, QString> stateName(const PeerId &id);

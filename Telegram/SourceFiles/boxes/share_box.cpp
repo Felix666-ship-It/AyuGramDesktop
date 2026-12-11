@@ -1874,7 +1874,10 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 			}
 		};
 
-		if (AyuForward::isFullAyuForwardNeeded(items.front())) {
+		const auto forwardMode = AyuForward::CurrentForwardMode();
+		if (forwardMode != AyuForward::ForwardMode::Native
+			&& AyuForward::isFullAyuForwardNeeded(items.front())) {
+			AyuForward::ResetForwardMode();
 			crl::async([=]{
 				for (const auto thread : result) {
 					AyuForward::forwardMessages(
@@ -1887,7 +1890,9 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 
 			dismiss();
 			return;
-		} else if (AyuForward::isAyuForwardNeeded(items)) {
+		} else if (forwardMode != AyuForward::ForwardMode::Native
+			&& AyuForward::isAyuForwardNeeded(items)) {
+			AyuForward::ResetForwardMode();
 			crl::async([=]
 			{
 				for (const auto thread : result) {

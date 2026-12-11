@@ -3875,20 +3875,28 @@ void ApiWrap::forwardMessages(
 		FnMut<void()> &&successCallback) {
 	Expects(!draft.items.empty());
 
-	const auto fullAyuForward = AyuForward::isFullAyuForwardNeeded(draft.items.front());
-	if (fullAyuForward) {
-		crl::async([=] {
-			AyuForward::forwardMessages(_session, action, false, draft);
-		});
-		return;
-	}
+	const auto forwardMode = AyuForward::CurrentForwardMode();
+	if (forwardMode == AyuForward::ForwardMode::Native) {
+		AyuForward::ResetForwardMode();
+	} else {
+		const auto fullAyuForward = AyuForward::isFullAyuForwardNeeded(draft.items.front());
+		if (fullAyuForward) {
+			AyuForward::ResetForwardMode();
+			crl::async([=] {
+				AyuForward::forwardMessages(_session, action, false, draft);
+			});
+			return;
+		}
 
-	const auto ayuIntelligentForwardNeeded = AyuForward::isAyuForwardNeeded(draft.items);
-	if (ayuIntelligentForwardNeeded) {
-		crl::async([=] {
-			AyuForward::intelligentForward(_session, action, draft);
-		});
-		return;
+		const auto ayuIntelligentForwardNeeded = AyuForward::isAyuForwardNeeded(draft.items);
+		if (ayuIntelligentForwardNeeded) {
+			AyuForward::ResetForwardMode();
+			crl::async([=] {
+				AyuForward::intelligentForward(_session, action, draft);
+			});
+			return;
+		}
+		AyuForward::ResetForwardMode();
 	}
 
 	auto &histories = _session->data().histories();
