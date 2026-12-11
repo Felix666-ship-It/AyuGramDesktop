@@ -8,6 +8,7 @@
 
 #include "apiwrap.h"
 #include "lang_auto.h"
+#include "settings.h"
 #include "ayu/features/forward/ayu_forward_rich.h"
 #include "ayu/features/forward/ayu_sync.h"
 #include "ayu/utils/telegram_helpers.h"
@@ -29,6 +30,10 @@
 
 #include <algorithm>
 #include <mutex>
+#include <set>
+
+#include <QtCore/QDir>
+#include <QtCore/QFile>
 
 namespace AyuForward {
 
@@ -55,6 +60,56 @@ void StoreForwardState(
 	forwardStates[id] = std::move(state);
 }
 
+[[nodiscard]] QString ForwardedFilePath() {
+	return cWorkingDir() + u"tdata/ayu_forwarded.txt"_q;
+}
+
+[[nodiscard]] QString ForwardedKey(not_null<const HistoryItem*> item) {
+	const auto history = item->history();
+	const auto userId = history->session().userId().bare;
+	const auto peerId = history->peer->id.value;
+	const auto groupId = item->groupId();
+	if (!groupId.empty()) {
+		return u"g:%1:%2:%3"_q
+			.arg(userId)
+			.arg(peerId)
+			.arg(groupId.raw());
+	}
+	return u"m:%1:%2:%3"_q
+		.arg(userId)
+		.arg(peerId)
+		.arg(item->fullId().msg.bare);
+}
+
+std::set<QString> &ForwardedMarks() {
+	static auto result = std::set<QString>();
+	return result;
+}
+
+bool &ForwardedMarksLoaded() {
+	static auto result = false;
+	return result;
+}
+
+void LoadForwardedMarks() {
+	auto &loaded = ForwardedMarksLoaded();
+	if (loaded) {
+		return;
+	}
+	loaded = true;
+	auto file = QFile(ForwardedFilePath());
+	if (!file.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	const auto lines = QString::fromUtf8(file.readAll()).split(QChar('\n'));
+	for (const auto &line : lines) {
+		const auto key = line.trimmed();
+		if (!key.isEmpty()) {
+			ForwardedMarks().insert(key);
+		}
+	}
+}
+
 } // namespace
 
 bool isForwarding(const PeerId &id) {
@@ -63,11 +118,11 @@ bool isForwarding(const PeerId &id) {
 	}
 	const auto state = LookupForwardState(id);
 	return state
-		&& state->state != ForwardState::State::Finished
-		&& state->currentChunk < state->totalChunks
+		&& state->state.load() != ForwardState::State::Finished
+		&& state->currentChunk.load() < state->totalChunks.load()
 		&& !state->stopRequested
-		&& ((state->totalChunks && state->totalMessages)
-			|| state->state == ForwardState::State::Downloading);
+		&& ((state->totalChunks.load() && state->totalMessages.load())
+			|| state->state.load() == ForwardState::State::Downloading);
 }
 
 void cancelForward(const PeerId &id, const Main::Session &session) {
@@ -86,29 +141,29 @@ std::pair<QString, QString> stateName(const PeerId &id) {
 
 	QString messagesString = tr::ayu_AyuForwardStatusSentCount(tr::now,
 															   lt_count1,
-															   QString::number(state->sentMessages),
+															   QString::number(state->sentMessages.load()),
 															   lt_count2,
-															   QString::number(state->totalMessages)
+															   QString::number(state->totalMessages.load())
 
 	);
 
 	QString chunkString = tr::ayu_AyuForwardStatusChunkCount(tr::now,
 															 lt_count1,
-															 QString::number(state->currentChunk + 1),
+															 QString::number(state->currentChunk.load() + 1),
 															 lt_count2,
-															 QString::number(state->totalChunks)
+															 QString::number(state->totalChunks.load())
 
 	);
 
-	const auto partString = state->totalChunks <= 1 ? messagesString : (messagesString + " • " + chunkString);
+	const auto partString = state->totalChunks.load() <= 1 ? messagesString : (messagesString + " • " + chunkString);
 
 	QString status;
 
-	if (state->state == ForwardState::State::Preparing) {
+	if (state->state.load() == ForwardState::State::Preparing) {
 		status = tr::ayu_AyuForwardStatusPreparing(tr::now);
-	} else if (state->state == ForwardState::State::Downloading) {
+	} else if (state->state.load() == ForwardState::State::Downloading) {
 		return std::make_pair(tr::ayu_AyuForwardStatusLoadingMedia(tr::now), "");
-	} else if (state->state == ForwardState::State::Sending) {
+	} else if (state->state.load() == ForwardState::State::Sending) {
 		status = tr::ayu_AyuForwardStatusForwarding(tr::now);
 	} else {
 		// ForwardState::State::Finished
@@ -120,7 +175,7 @@ std::pair<QString, QString> stateName(const PeerId &id) {
 }
 
 void ForwardState::updateBottomBar(const Main::Session &session, const PeerId *peer, const State &st) {
-	state = st;
+	state.store(st);
 	if (!peer) {
 		return;
 	}
@@ -134,6 +189,39 @@ void ForwardState::updateBottomBar(const Main::Session &session, const PeerId *p
 				Data::PeerUpdate::Flag::Rights);
 		}
 	});
+}
+
+void MarkForwarded(not_null<const HistoryItem*> item) {
+	const auto key = ForwardedKey(item);
+	{
+		const auto lock = std::lock_guard(ForwardStatesMutex());
+		LoadForwardedMarks();
+		auto &marks = ForwardedMarks();
+		if (!marks.insert(key).second) {
+			return;
+		}
+		QDir().mkpath(cWorkingDir() + u"tdata"_q);
+		auto file = QFile(ForwardedFilePath());
+		if (file.open(QIODevice::WriteOnly | QIODevice::Append)) {
+			file.write(key.toUtf8());
+			file.write("\n", 1);
+		}
+	}
+	const auto fullId = item->fullId();
+	const auto owner = &item->history()->owner();
+	crl::on_main([owner, fullId] {
+		if (const auto target = owner->message(fullId)) {
+			owner->requestItemViewRefresh(target);
+			owner->requestItemResize(target);
+		}
+	});
+}
+
+bool IsForwarded(not_null<const HistoryItem*> item) {
+	const auto lock = std::lock_guard(ForwardStatesMutex());
+	LoadForwardedMarks();
+	const auto &marks = ForwardedMarks();
+	return marks.find(ForwardedKey(item)) != marks.end();
 }
 
 namespace {
@@ -395,13 +483,13 @@ void intelligentForward(
 		if (chunk.isAyuForwardNeeded) {
 			forwardMessages(session, action, true, Data::ResolvedForwardDraft(chunk.items));
 		} else {
-			state->totalMessages = chunk.items.size();
-			state->sentMessages = 0;
+			state->totalMessages.store(int(chunk.items.size()));
+			state->sentMessages.store(0);
 			state->updateBottomBar(*session, &peer->id, ForwardState::State::Sending);
 
 			AyuSync::forwardMessagesSync(session, chunk.items, action, draft.options);
 
-			state->sentMessages = state->totalMessages;
+			state->sentMessages.store(state->totalMessages.load());
 
 			state->updateBottomBar(*session, &peer->id, ForwardState::State::Finished);
 		}
@@ -458,10 +546,10 @@ void forwardMessages(
 			}
 		}
 	}
-	state->totalMessages = items.size();
+	state->totalMessages.store(int(items.size()));
 	auto documentPaths = AyuSync::DocumentPaths();
 	if (!toBeDownloaded.empty()) {
-		state->state = ForwardState::State::Downloading;
+		state->state.store(ForwardState::State::Downloading);
 		state->updateBottomBar(*session, &peer->id, ForwardState::State::Downloading);
 		documentPaths = AyuSync::loadDocuments(
 			session,
@@ -473,7 +561,7 @@ void forwardMessages(
 		return;
 	}
 
-	state->sentMessages = 0;
+	state->sentMessages.store(0);
 	state->updateBottomBar(*session, &peer->id, ForwardState::State::Sending);
 
 	for (int i = 0; i < items.size(); i++) {
@@ -487,7 +575,7 @@ void forwardMessages(
 			if (state->stopRequested) {
 				return;
 			}
-			state->sentMessages = i + 1;
+			state->sentMessages.store(i + 1);
 			state->updateBottomBar(
 				*session,
 				&peer->id,
@@ -514,6 +602,7 @@ void forwardMessages(
 			}
 		}
 
+		const auto groupStart = i;
 		const auto groupEnd = GroupEndIndex(items, i);
 		auto extractedText = TextWithTags();
 		if (groupEnd > i + 1) {
@@ -610,6 +699,9 @@ void forwardMessages(
 				std::move(message),
 				way.sendImagesAsPhotos());
 			i = groupEnd - 1;
+		}
+		for (auto m = groupStart; m != groupEnd; ++m) {
+			MarkForwarded(items[m]);
 		}
 		// if there are grouped messages
 		// the whole group is handled at once, so skip its other members

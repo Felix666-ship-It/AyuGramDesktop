@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // AyuGram includes
 #include "ayu/ayu_settings.h"
 #include "ayu/features/batch_download/batch_download.h"
+#include "ayu/features/forward/ayu_forward.h"
 #include "ayu/features/message_shot/message_shot.h"
 #include "ayu/utils/telegram_helpers.h"
 #include "styles/style_ayu_icons.h"
@@ -517,9 +518,13 @@ void BottomInfo::layoutDateText() {
 		const auto downloaded = _data.batchDownloaded
 			? u"\u2713 \u5df2\u4e0b "_q
 			: QString();
+		const auto forwarded = _data.forwarded
+			? u"\u2713 \u8f6c\u53d1 "_q
+			: QString();
+		const auto marks = downloaded + forwarded;
 		const auto date = editedPrimary
-			? (downloaded + FormatEditedDate(_data.date, _data.editedDate))
-			: edited + downloaded + ((_data.flags & Data::Flag::ForwardedDate)
+			? (marks + FormatEditedDate(_data.date, _data.editedDate))
+			: edited + marks + ((_data.flags & Data::Flag::ForwardedDate)
 			? Ui::FormatDateTimeSavedFrom(_data.date)
 			: formatMessageTime(_data.date.time()));
 		const auto afterAuthor = prefix + date;
@@ -615,6 +620,9 @@ void BottomInfo::layoutDateText() {
 		auto downloaded = TextWithEntities{};
 		if (_data.batchDownloaded) {
 			downloaded.append(u"\u2713 \u5df2\u4e0b "_q);
+		}
+		if (_data.forwarded) {
+			downloaded.append(u"\u2713 \u8f6c\u53d1 "_q);
 		}
 
 		const auto date = TextWithEntities{}
@@ -789,6 +797,7 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	result.date = message->dateTime();
 	result.effectId = item->effectId();
 	result.batchDownloaded = AyuFeatures::BatchDownload::IsBatchDownloaded(item);
+	result.forwarded = AyuForward::IsForwarded(item);
 	if (message->hasOutLayout()) {
 		result.flags |= Flag::OutLayout;
 	}

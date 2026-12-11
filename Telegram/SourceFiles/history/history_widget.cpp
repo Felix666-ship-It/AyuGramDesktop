@@ -4347,6 +4347,15 @@ void HistoryWidget::updateControlsVisibility() {
 		}
 		hidePreview();
 		hideField();
+	} else if (AyuForward::isForwarding(_peer->id)) {
+		_kbScroll->hide();
+		if (_sendRestriction) {
+			_sendRestriction->show();
+			hidePreview();
+			hideField();
+		} else {
+			showField();
+		}
 	} else if (editingMessage() || _canSendMessages) {
 		if (_autocomplete) {
 			_autocomplete->requestRefresh();
@@ -8576,11 +8585,12 @@ Data::SendError HistoryWidget::computeSendRestriction() const {
 
 void HistoryWidget::updateSendRestriction() {
 	const auto restriction = computeSendRestriction();
-	if (_sendRestrictionKey == restriction.text) {
+	const auto forwarding = AyuForward::isForwarding(_peer->id);
+	if (!forwarding && _sendRestrictionKey == restriction.text) {
 		return;
 	}
 	_sendRestrictionKey = restriction.text;
-	if (AyuForward::isForwarding(_peer->id)) {
+	if (forwarding) {
 		_sendRestriction = AyuForwardWriteRestriction(this, _peer->id, session());
 	} else if (!restriction) {
 		_sendRestriction = nullptr;
@@ -8604,6 +8614,12 @@ void HistoryWidget::updateSendRestriction() {
 			lifting);
 	} else {
 		_sendRestriction = TextErrorSendRestriction(this, restriction.text);
+	}
+	if (forwarding && _sendRestriction) {
+		_sendRestriction->show();
+		moveFieldControls();
+		updateControlsVisibility();
+		return;
 	}
 	if (_sendRestriction) {
 		_sendRestriction->show();

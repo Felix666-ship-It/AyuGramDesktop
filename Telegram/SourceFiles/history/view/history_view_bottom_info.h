@@ -62,6 +62,7 @@ public:
 		int stars = 0;
 		TimeId scheduleRepeatPeriod = 0;
 		bool batchDownloaded = false;
+		bool forwarded = false;
 		std::optional<int> views;
 		std::optional<int> replies;
 		std::optional<int> forwardsCount;
