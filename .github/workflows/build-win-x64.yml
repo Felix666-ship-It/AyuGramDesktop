@@ -313,7 +313,7 @@ jobs:
           }
           "BUILD_OUTPUT=$output" >> $env:GITHUB_ENV
           $required = @('AyuGramMod.exe', 'Updater.exe')
-          if ('${{ startsWith(github.ref, ''refs/tags/v'') }}' -eq 'true') {
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
             $required += 'Packer.exe'
           }
           foreach ($name in $required) {
