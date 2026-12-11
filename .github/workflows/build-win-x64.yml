@@ -41,6 +41,7 @@ jobs:
       API_HASH: ${{ secrets.API_HASH }}
       UPDATES_PRIVATE_KEY: ${{ secrets.UPDATES_PRIVATE_KEY }}
       SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
 
     steps:
       - name: Checkout
@@ -118,9 +119,6 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-
-      - name: Setup sccache
-        uses: mozilla-actions/sccache-action@v0.0.6
 
       - name: Resolve parallelism
         shell: pwsh
@@ -246,6 +244,9 @@ jobs:
               [string]::IsNullOrWhiteSpace($env:API_HASH)) {
             throw 'API_ID and API_HASH secrets must be configured.'
           }
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.6
 
       - name: Restore build cache
         id: build-cache
