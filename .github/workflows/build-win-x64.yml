@@ -40,6 +40,7 @@ jobs:
       API_ID: ${{ secrets.API_ID }}
       API_HASH: ${{ secrets.API_HASH }}
       UPDATES_PRIVATE_KEY: ${{ secrets.UPDATES_PRIVATE_KEY }}
+      SCCACHE_GHA_ENABLED: "true"
 
     steps:
       - name: Checkout
@@ -117,6 +118,26 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.6
+
+      - name: Resolve parallelism
+        shell: pwsh
+        run: |
+          $cpus = if ($env:NUMBER_OF_PROCESSORS) {
+            [int]$env:NUMBER_OF_PROCESSORS
+          } else {
+            4
+          }
+          if ($cpus -lt 1) {
+            $cpus = 1
+          }
+          if ($cpus -gt 8) {
+            $cpus = 8
+          }
+          "NPROC=$cpus" >> $env:GITHUB_ENV
+          Write-Output "Using $cpus parallel jobs"
 
       - name: Verify toolchain
         shell: pwsh
@@ -226,24 +247,48 @@ jobs:
             throw 'API_ID and API_HASH secrets must be configured.'
           }
 
+      - name: Restore build cache
+        id: build-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            out
+            !out/deploy
+            !out/update-package
+          key: win-x64-build-${{ hashFiles('Telegram/CMakeLists.txt', 'cmake/**', 'Telegram/cmake/**', 'Telegram/build/prepare/prepare.py', 'Telegram/build/qt_version.py') }}
+          restore-keys: |
+            win-x64-build-
+
       - name: Configure
         shell: cmd
         working-directory: Telegram
-        run: configure.bat -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -DDESKTOP_APP_SPECIAL_TARGET=win64 -DTDESKTOP_API_ID=%API_ID% -DTDESKTOP_API_HASH=%API_HASH% -DDESKTOP_APP_DISABLE_AUTOUPDATE=OFF
+        run: configure.bat -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -DDESKTOP_APP_SPECIAL_TARGET=win64 -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DTDESKTOP_API_ID=%API_ID% -DTDESKTOP_API_HASH=%API_HASH% -DDESKTOP_APP_DISABLE_AUTOUPDATE=OFF
 
       - name: Build Release
         if: inputs.repack_update_run_id == ''
         shell: cmd
-        run: cmake --build out --target Telegram Updater Packer -j 4
+        run: cmake --build out --target Telegram Updater -j %NPROC%
 
-      - name: Build Packer only (repack)
+      - name: Build Packer for signed update
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.repack_update_run_id != '' }}
+        shell: cmd
+        run: cmake --build out --target Packer -j %NPROC%
+
+      - name: Save build cache
+        if: success() && inputs.repack_update_run_id == '' && steps.build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            out
+            !out/deploy
+            !out/update-package
+          key: win-x64-build-${{ hashFiles('Telegram/CMakeLists.txt', 'cmake/**', 'Telegram/cmake/**', 'Telegram/build/prepare/prepare.py', 'Telegram/build/qt_version.py') }}
+
+      - name: Locate Packer (repack)
         if: inputs.repack_update_run_id != ''
         shell: pwsh
         run: |
-          cmake --build out --target Packer -j 4
-          if ($LASTEXITCODE -ne 0) {
-            throw 'Packer build failed.'
-          }
           $output = if (Test-Path 'out/Release/Packer.exe') {
             'out/Release'
           } elseif (Test-Path 'out/Packer.exe') {
@@ -254,11 +299,6 @@ jobs:
           "BUILD_OUTPUT=$output" >> $env:GITHUB_ENV
           Get-Item (Join-Path $output 'Packer.exe') |
             Format-List FullName,Length,LastWriteTime
-
-      - name: Remove generated signing header
-        if: always()
-        shell: pwsh
-        run: Remove-Item 'Telegram/SourceFiles/_other/packer_private.h' -Force -ErrorAction SilentlyContinue
 
       - name: Verify binaries
         if: inputs.repack_update_run_id == ''
@@ -272,7 +312,11 @@ jobs:
             throw 'AyuGramMod.exe was not produced'
           }
           "BUILD_OUTPUT=$output" >> $env:GITHUB_ENV
-          foreach ($name in 'AyuGramMod.exe', 'Updater.exe', 'Packer.exe') {
+          $required = @('AyuGramMod.exe', 'Updater.exe')
+          if ('${{ startsWith(github.ref, ''refs/tags/v'') }}' -eq 'true') {
+            $required += 'Packer.exe'
+          }
+          foreach ($name in $required) {
             $path = Join-Path $output $name
             if (!(Test-Path $path)) {
               throw "$name was not produced"
