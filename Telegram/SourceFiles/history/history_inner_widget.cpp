@@ -3944,9 +3944,26 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				|| item->isEphemeral())) {
 			if (isUponSelected != -2) {
 				if (canForward) {
-					_menu->addAction(tr::lng_context_forward_msg(tr::now), [=] {
-						forwardAsGroup(itemId);
-					}, &st::menuIconForward);
+					auto forwardMenu = base::make_unique_q<Ui::PopupMenu>(
+						_menu.get(),
+						st::popupMenuWithIcons);
+					const auto forwardIds = session().data().itemOrItsGroup(item);
+					forwardMenu->addAction(u"普通重发"_q, [=] {
+						AyuForward::StartForward(
+							controller,
+							forwardIds,
+							AyuForward::ForwardMode::Native);
+					});
+					forwardMenu->addAction(u"自动下载重发"_q, [=] {
+						AyuForward::StartForward(
+							controller,
+							forwardIds,
+							AyuForward::ForwardMode::AutoDownload);
+					});
+					_menu->addAction(
+						tr::lng_context_forward_msg(tr::now),
+						std::unique_ptr<Ui::PopupMenu>(forwardMenu.release()),
+						&st::menuIconForward);
 				}
 				if (HistoryView::CanAddOfferToMessage(item)) {
 					_menu->addAction(tr::lng_context_add_offer(tr::now), [=] {

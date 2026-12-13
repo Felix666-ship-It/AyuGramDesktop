@@ -130,13 +130,13 @@ void ResetForwardMode() {
 }
 
 void StartForward(
-		not_null<Window::SessionController*> controller,
+		not_null<Window::SessionNavigation*> navigation,
 		MessageIdsList ids,
 		ForwardMode mode,
 		Fn<void()> onStarted) {
 	SetForwardMode(mode);
 	Window::ShowForwardMessagesBox(
-		controller,
+		navigation,
 		std::move(ids),
 		onStarted
 			? std::move(onStarted)

@@ -14,7 +14,7 @@
 #include <atomic>
 
 namespace Window {
-class SessionController;
+class SessionNavigation;
 } // namespace Window
 
 namespace AyuForward {
@@ -29,7 +29,7 @@ void SetForwardMode(ForwardMode mode);
 [[nodiscard]] ForwardMode CurrentForwardMode();
 void ResetForwardMode();
 void StartForward(
-	not_null<Window::SessionController*> controller,
+	not_null<Window::SessionNavigation*> navigation,
 	MessageIdsList ids,
 	ForwardMode mode,
 	Fn<void()> onStarted = nullptr);

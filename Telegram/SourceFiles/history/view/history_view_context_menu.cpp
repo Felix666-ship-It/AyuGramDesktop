@@ -40,6 +40,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_message_html_export.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/widgets/popup_menu.h"
+
+#include <memory>
+
 #include "ui/widgets/menu/menu_action.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/menu/menu_common.h"
@@ -578,18 +581,35 @@ bool AddForwardSelectedAction(
 		return false;
 	}
 
-	menu->addAction(tr::lng_context_forward_selected(tr::now), [=] {
-		const auto weak = base::make_weak(list);
-		const auto callback = [=] {
-			if (const auto strong = weak.get()) {
-				strong->cancelSelection();
-			}
-		};
-		Window::ShowForwardMessagesBox(
-			request.navigation,
-			ExtractIdsList(request.selectedItems),
+	const auto ids = ExtractIdsList(request.selectedItems);
+	const auto navigation = request.navigation;
+	const auto weak = base::make_weak(list);
+	const auto callback = [=] {
+		if (const auto strong = weak.get()) {
+			strong->cancelSelection();
+		}
+	};
+	auto forwardMenu = base::make_unique_q<Ui::PopupMenu>(
+		menu.get(),
+		st::popupMenuWithIcons);
+	forwardMenu->addAction(u"普通重发"_q, [=] {
+		AyuForward::StartForward(
+			navigation,
+			ids,
+			AyuForward::ForwardMode::Native,
 			callback);
-	}, &st::menuIconForward);
+	});
+	forwardMenu->addAction(u"自动下载重发"_q, [=] {
+		AyuForward::StartForward(
+			navigation,
+			ids,
+			AyuForward::ForwardMode::AutoDownload,
+			callback);
+	});
+	menu->addAction(
+		tr::lng_context_forward_selected(tr::now),
+		std::unique_ptr<Ui::PopupMenu>(forwardMenu.release()),
+		&st::menuIconForward);
 	return true;
 }
 
@@ -615,15 +635,29 @@ bool AddForwardMessageAction(
 		}
 	}
 	const auto itemId = item->fullId();
-	menu->addAction(tr::lng_context_forward_msg(tr::now), [=] {
-		if (const auto item = owner->message(itemId)) {
-			Window::ShowForwardMessagesBox(
-				request.navigation,
-				(asGroup
-					? owner->itemOrItsGroup(item)
-					: MessageIdsList{ 1, itemId }));
-		}
-	}, &st::menuIconForward);
+	const auto navigation = request.navigation;
+	const auto ids = asGroup
+		? owner->itemOrItsGroup(item)
+		: MessageIdsList{ itemId };
+	auto forwardMenu = base::make_unique_q<Ui::PopupMenu>(
+		menu.get(),
+		st::popupMenuWithIcons);
+	forwardMenu->addAction(u"普通重发"_q, [=] {
+		AyuForward::StartForward(
+			navigation,
+			ids,
+			AyuForward::ForwardMode::Native);
+	});
+	forwardMenu->addAction(u"自动下载重发"_q, [=] {
+		AyuForward::StartForward(
+			navigation,
+			ids,
+			AyuForward::ForwardMode::AutoDownload);
+	});
+	menu->addAction(
+		tr::lng_context_forward_msg(tr::now),
+		std::unique_ptr<Ui::PopupMenu>(forwardMenu.release()),
+		&st::menuIconForward);
 	return true;
 }
 
