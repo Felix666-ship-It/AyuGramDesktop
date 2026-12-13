@@ -3947,7 +3947,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					auto forwardMenu = base::make_unique_q<Ui::PopupMenu>(
 						_menu.get(),
 						st::popupMenuWithIcons);
-					const auto forwardIds = session().data().itemOrItsGroup(item);
+					const auto forwardIds = session->data().itemOrItsGroup(item);
 					forwardMenu->addAction(u"普通重发"_q, [=] {
 						AyuForward::StartForward(
 							controller,
