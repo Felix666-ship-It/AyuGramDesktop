@@ -72,7 +72,39 @@ jobs:
               $appVersionStrLine = Select-String -Path 'Telegram/build/version' -Pattern '^AppVersionStr\s+(\S+)' | Select-Object -First 1
               $version = if ($appVersionStrLine) { $appVersionStrLine.Matches[0].Groups[1].Value } else { '0.0.2' }
             }
-            $numeric = $appVersion
+            if ($isTag) {
+              # Derive everything from the tag: no manual version edits needed.
+              $parts = $version.Split('.')
+              $major = [int]$parts[0]
+              $minor = [int]$parts[1]
+              $patch = if ($parts.Count -gt 2) { [int]$parts[2] } else { 0 }
+              $numeric = 7000000 + $major * 100000 + $minor * 1000 + $patch
+
+              $enc = [Text.UTF8Encoding]::new($false)
+              $p1 = 'Telegram/build/version'
+              $t = [IO.File]::ReadAllText($p1)
+              $t = [regex]::Replace($t, '(?m)^AppVersion\s+\d+', "AppVersion         $numeric")
+              $t = [regex]::Replace($t, '(?m)^AppVersionStrMajor\s+\S+', "AppVersionStrMajor $major.$minor")
+              $t = [regex]::Replace($t, '(?m)^AppVersionStrSmall\s+\S+', "AppVersionStrSmall $version")
+              $t = [regex]::Replace($t, '(?m)^AppVersionStr\s+\S+', "AppVersionStr      $version")
+              [IO.File]::WriteAllText($p1, $t, $enc)
+
+              $p2 = 'Telegram/SourceFiles/core/version.h'
+              $t = [IO.File]::ReadAllText($p2)
+              $t = [regex]::Replace($t, 'constexpr auto AppVersion = \d+;', "constexpr auto AppVersion = $numeric;")
+              $t = [regex]::Replace($t, 'constexpr auto AppVersionStr = "[^"]+";', "constexpr auto AppVersionStr = `"$version`";")
+              [IO.File]::WriteAllText($p2, $t, $enc)
+
+              $p3 = 'Telegram/Resources/winrc/Telegram.rc'
+              $t = [IO.File]::ReadAllText($p3)
+              $t = [regex]::Replace($t, ' FILEVERSION \d+,\d+,\d+,\d+', " FILEVERSION $major,$minor,$patch,0")
+              $t = [regex]::Replace($t, ' PRODUCTVERSION \d+,\d+,\d+,\d+', " PRODUCTVERSION $major,$minor,$patch,0")
+              $t = [regex]::Replace($t, 'VALUE "FileVersion", "\d+\.\d+\.\d+\.\d+"', "VALUE `"FileVersion`", `"$version.0`"")
+              $t = [regex]::Replace($t, 'VALUE "ProductVersion", "\d+\.\d+\.\d+\.\d+"', "VALUE `"ProductVersion`", `"$version.0`"")
+              [IO.File]::WriteAllText($p3, $t, $enc)
+              Write-Output "Synced version files to $version ($numeric)"
+            }
+            $numeric = if ($isTag) { $numeric } else { $appVersion }
           } else {
             $version = '0.0.0'
             $numeric = 0
@@ -491,7 +523,39 @@ jobs:
               $appVersionStrLine = Select-String -Path 'Telegram/build/version' -Pattern '^AppVersionStr\s+(\S+)' | Select-Object -First 1
               $version = if ($appVersionStrLine) { $appVersionStrLine.Matches[0].Groups[1].Value } else { '0.0.2' }
             }
-            $numeric = $appVersion
+            if ($isTag) {
+              # Derive everything from the tag: no manual version edits needed.
+              $parts = $version.Split('.')
+              $major = [int]$parts[0]
+              $minor = [int]$parts[1]
+              $patch = if ($parts.Count -gt 2) { [int]$parts[2] } else { 0 }
+              $numeric = 7000000 + $major * 100000 + $minor * 1000 + $patch
+
+              $enc = [Text.UTF8Encoding]::new($false)
+              $p1 = 'Telegram/build/version'
+              $t = [IO.File]::ReadAllText($p1)
+              $t = [regex]::Replace($t, '(?m)^AppVersion\s+\d+', "AppVersion         $numeric")
+              $t = [regex]::Replace($t, '(?m)^AppVersionStrMajor\s+\S+', "AppVersionStrMajor $major.$minor")
+              $t = [regex]::Replace($t, '(?m)^AppVersionStrSmall\s+\S+', "AppVersionStrSmall $version")
+              $t = [regex]::Replace($t, '(?m)^AppVersionStr\s+\S+', "AppVersionStr      $version")
+              [IO.File]::WriteAllText($p1, $t, $enc)
+
+              $p2 = 'Telegram/SourceFiles/core/version.h'
+              $t = [IO.File]::ReadAllText($p2)
+              $t = [regex]::Replace($t, 'constexpr auto AppVersion = \d+;', "constexpr auto AppVersion = $numeric;")
+              $t = [regex]::Replace($t, 'constexpr auto AppVersionStr = "[^"]+";', "constexpr auto AppVersionStr = `"$version`";")
+              [IO.File]::WriteAllText($p2, $t, $enc)
+
+              $p3 = 'Telegram/Resources/winrc/Telegram.rc'
+              $t = [IO.File]::ReadAllText($p3)
+              $t = [regex]::Replace($t, ' FILEVERSION \d+,\d+,\d+,\d+', " FILEVERSION $major,$minor,$patch,0")
+              $t = [regex]::Replace($t, ' PRODUCTVERSION \d+,\d+,\d+,\d+', " PRODUCTVERSION $major,$minor,$patch,0")
+              $t = [regex]::Replace($t, 'VALUE "FileVersion", "\d+\.\d+\.\d+\.\d+"', "VALUE `"FileVersion`", `"$version.0`"")
+              $t = [regex]::Replace($t, 'VALUE "ProductVersion", "\d+\.\d+\.\d+\.\d+"', "VALUE `"ProductVersion`", `"$version.0`"")
+              [IO.File]::WriteAllText($p3, $t, $enc)
+              Write-Output "Synced version files to $version ($numeric)"
+            }
+            $numeric = if ($isTag) { $numeric } else { $appVersion }
           } else {
             $version = '0.0.0'
             $numeric = 0
