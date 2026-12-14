@@ -307,6 +307,7 @@ public:
 	QPixmap grabForShowAnimation(const Window::SectionSlideParams &params);
 
 	void forwardSelected();
+	void forwardSelectedMenu();
 	void confirmDeleteSelected();
 	void messageShotSelected();
 	void batchDownloadSelected();
@@ -824,6 +825,7 @@ private:
 	object_ptr<Ui::IconButton> _fieldBarCancel;
 
 	base::unique_qptr<Ui::PopupMenu> _batchDownloadMenu;
+	base::unique_qptr<Ui::PopupMenu> _forwardModeMenu;
 	std::unique_ptr<Ui::RpWidget> _topBars;
 
 	std::unique_ptr<HistoryView::TranslateBar> _translateBar;
