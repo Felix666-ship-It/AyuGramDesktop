@@ -1222,7 +1222,7 @@ HistoryWidget::HistoryWidget(
 	}, _topBar->lifetime());
 	_topBar->forwardSelectionRequest(
 	) | rpl::on_next([=] {
-		forwardSelected();
+		forwardSelectedMenu();
 	}, _topBar->lifetime());
 	_topBar->deleteSelectionRequest(
 	) | rpl::on_next([=] {
@@ -11021,6 +11021,30 @@ void HistoryWidget::forwardSelected() {
 				strong->clearSelected();
 			}
 		});
+}
+
+void HistoryWidget::forwardSelectedMenu() {
+	if (!_list) {
+		return;
+	}
+	const auto onStarted = crl::guard(this, [=] { clearSelected(); });
+	auto menu = base::make_unique_q<Ui::PopupMenu>(this, st::popupMenuWithIcons);
+	menu->addAction(u"普通重发"_q, crl::guard(this, [=] {
+		AyuForward::StartForward(
+			controller(),
+			_list->getSelectedForwardItems(),
+			AyuForward::ForwardMode::Native,
+			onStarted);
+	}));
+	menu->addAction(u"自动下载重发"_q, crl::guard(this, [=] {
+		AyuForward::StartForward(
+			controller(),
+			_list->getSelectedForwardItems(),
+			AyuForward::ForwardMode::AutoDownload,
+			onStarted);
+	}));
+	_forwardModeMenu = std::move(menu);
+	_forwardModeMenu->popup(QCursor::pos());
 }
 
 void HistoryWidget::confirmDeleteSelected() {
