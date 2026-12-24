@@ -27,6 +27,8 @@
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_session_controller.h"
 
+#include <QtCore/QPointer>
+
 #include <memory>
 #include <algorithm>
 #include <vector>
@@ -211,12 +213,21 @@ void RunAction(
 			+ u" 个聊天（我创建的将解散，个人为双方删除，机器人为停用屏蔽并移出文件夹），是否继续？"_q
 		: u"将退出选中的 "_q + QString::number(count)
 			+ u" 个聊天（我创建的无法直接退出，个人为双方删除，机器人为停用屏蔽并移出文件夹），是否继续？"_q);
+	const auto weakController = base::make_weak(controller.get());
+	const auto weakBox = QPointer<PeerListBox>(box.get());
 	controller->show(Ui::MakeConfirmBox({
 		.text = text,
 		.confirmText = tr::lng_box_ok(tr::now),
 		.confirmed = [=] {
-			ExecuteSelected(controller, peers, dissolve);
-			box->closeBox();
+			if (const auto strongController = weakController.get()) {
+				ExecuteSelected(
+					not_null<Window::SessionController*>(strongController),
+					peers,
+					dissolve);
+			}
+			if (weakBox) {
+				weakBox->closeBox();
+			}
 		},
 	}));
 }
@@ -227,7 +238,7 @@ public:
 		not_null<Window::SessionController*> controller,
 		Group group,
 		std::vector<PeerId> selected)
-	: ChatsListBoxController(&controller->session())
+	: ChatsListBoxController(not_null<Main::Session*>(&controller->session()))
 	, _controller(controller)
 	, _group(group)
 	, _selected(std::move(selected)) {
@@ -259,7 +270,7 @@ protected:
 		const auto box = static_cast<PeerListBox*>(delegate().get());
 		const auto add = [&](const QString &title, Fn<void()> callback) {
 			const auto button = Settings::AddButtonWithLabel(
-				raw,
+				not_null<Ui::VerticalLayout*>(raw),
 				rpl::single(title),
 				rpl::single(QString()),
 				st::settingsButtonNoIcon);
