@@ -144,6 +144,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_ayu_icons.h"
 #include "ayu/ui/context_menu/context_menu.h"
 #include "ayu/features/forward/ayu_forward.h"
+#include "ayu/features/dialog_cleanup/dialog_cleanup.h"
 
 
 namespace Window {
@@ -4373,6 +4374,19 @@ void FillDialogsEntryMenu(
 		Dialogs::EntryState request,
 		const PeerMenuCallback &callback) {
 	Filler(controller, request, callback).fill();
+	if (!request.key) {
+		return;
+	}
+	const auto initial = request.key.peer();
+	if (!initial) {
+		return;
+	}
+	callback(u"选择聊天"_q, [=] {
+		AyuFeatures::DialogCleanup::ShowDialogCleanupBox(
+			controller,
+			AyuFeatures::DialogCleanup::Group::Normal,
+			{ initial->id });
+	}, nullptr);
 }
 
 bool FillVideoChatMenu(
