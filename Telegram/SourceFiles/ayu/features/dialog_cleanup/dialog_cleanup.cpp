@@ -6,6 +6,7 @@
 // Copyright @Radolyn, 2026
 #include "ayu/features/dialog_cleanup/dialog_cleanup.h"
 
+#include "api/api_blocked_peers.h"
 #include "apiwrap.h"
 #include "base/timer.h"
 #include "boxes/peer_list_box.h"
@@ -217,7 +218,6 @@ void RunAction(
 	const auto weakBox = QPointer<PeerListBox>(box.get());
 	controller->show(Ui::MakeConfirmBox({
 		.text = text,
-		.confirmText = tr::lng_box_ok(tr::now),
 		.confirmed = [=] {
 			if (const auto strongController = weakController.get()) {
 				ExecuteSelected(
@@ -229,6 +229,7 @@ void RunAction(
 				weakBox->closeBox();
 			}
 		},
+		.confirmText = tr::lng_box_ok(tr::now),
 	}));
 }
 
