@@ -16,6 +16,8 @@ on:
       - 'v*'
     branches:
       - dev
+  schedule:
+    - cron: '0 20 * * 0'
 
 permissions:
   contents: write
@@ -42,7 +44,7 @@ jobs:
       API_ID: ${{ secrets.API_ID }}
       API_HASH: ${{ secrets.API_HASH }}
       UPDATES_PRIVATE_KEY: ${{ secrets.UPDATES_PRIVATE_KEY }}
-      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_DIR: ${{ github.workspace }}\.sccache
       SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
 
     steps:
@@ -282,6 +284,15 @@ jobs:
       - name: Setup sccache
         uses: mozilla-actions/sccache-action@v0.0.6
 
+      - name: Restore sccache cache
+        id: sccache-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: win-x64-sccache-${{ github.run_id }}
+          restore-keys: |
+            win-x64-sccache-
+
       - name: Restore build cache
         id: build-cache
         uses: actions/cache/restore@v4
@@ -290,7 +301,7 @@ jobs:
             out
             !out/deploy
             !out/update-package
-          key: win-x64-build-${{ hashFiles('Telegram/CMakeLists.txt', 'cmake/**', 'Telegram/cmake/**', 'Telegram/build/prepare/prepare.py', 'Telegram/build/qt_version.py') }}
+          key: win-x64-build-${{ github.run_id }}
           restore-keys: |
             win-x64-build-
 
@@ -310,7 +321,7 @@ jobs:
         run: cmake --build out --target Packer -j %NPROC%
 
       - name: Save build cache
-        if: success() && inputs.repack_update_run_id == '' && steps.build-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/dev'
+        if: success() && inputs.repack_update_run_id == '' && github.ref == 'refs/heads/dev'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -318,7 +329,15 @@ jobs:
             out
             !out/deploy
             !out/update-package
-          key: win-x64-build-${{ hashFiles('Telegram/CMakeLists.txt', 'cmake/**', 'Telegram/cmake/**', 'Telegram/build/prepare/prepare.py', 'Telegram/build/qt_version.py') }}
+          key: win-x64-build-${{ github.run_id }}
+
+      - name: Save sccache cache
+        if: success() && github.ref == 'refs/heads/dev'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: win-x64-sccache-${{ github.run_id }}
 
       - name: Locate Packer (repack)
         if: inputs.repack_update_run_id != ''
