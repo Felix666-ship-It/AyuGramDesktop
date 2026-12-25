@@ -266,30 +266,36 @@ protected:
 				delegate()->peerListAddSelectedPeers(peers);
 			}
 		}
-		auto toolbar = object_ptr<Ui::VerticalLayout>((QWidget*)nullptr);
-		const auto raw = toolbar.data();
 		const auto box = static_cast<PeerListBox*>(delegate().get());
-		const auto add = [&](const QString &title, Fn<void()> callback) {
-			const auto button = Settings::AddButtonWithLabel(
-				not_null<Ui::VerticalLayout*>(raw),
-				rpl::single(title),
-				rpl::single(QString()),
-				st::settingsButtonNoIcon);
-			button->setClickedCallback(std::move(callback));
+		const auto buildToolbar = [=]() {
+			auto toolbar = object_ptr<Ui::VerticalLayout>((QWidget*)nullptr);
+			const auto raw = toolbar.data();
+			const auto add = [&](const QString &title, Fn<void()> callback) {
+				const auto button = Settings::AddButtonWithLabel(
+					not_null<Ui::VerticalLayout*>(raw),
+					rpl::single(title),
+					rpl::single(QString()),
+					st::settingsButtonNoIcon);
+				button->setClickedCallback(std::move(callback));
+			};
+			add(u"一键全选群组与频道"_q, [=] {
+				SelectAll(box);
+			});
+			add(u"一键取消全选"_q, [=] {
+				ClearAll(box);
+			});
+			add(u"一键识别无法访问的聊天"_q, [=] {
+				RecognizeInaccessible();
+			});
+			add(u"分组："_q + GroupTitle(_group) + u"（点击切换）"_q, [=] {
+				SwitchGroup();
+			});
+			return toolbar;
 		};
-		add(u"一键全选群组与频道"_q, [=] {
-			SelectAll(box);
-		});
-		add(u"一键取消全选"_q, [=] {
-			ClearAll(box);
-		});
-		add(u"一键识别无法访问的聊天"_q, [=] {
-			RecognizeInaccessible();
-		});
-		add(u"分组："_q + GroupTitle(_group) + u"（点击切换）"_q, [=] {
-			SwitchGroup();
-		});
-		delegate()->peerListSetAboveSearchWidget(std::move(toolbar));
+		// Shown when not searching; the search variant below is shown when
+		// the search field is active, so the toolbar is always reachable.
+		delegate()->peerListSetAboveWidget(buildToolbar());
+		delegate()->peerListSetAboveSearchWidget(buildToolbar());
 	}
 
 	std::unique_ptr<ChatsListBoxController::Row> createRow(
