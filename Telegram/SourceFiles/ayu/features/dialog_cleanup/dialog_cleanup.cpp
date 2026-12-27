@@ -218,7 +218,7 @@ void RunAction(
 	const auto weakBox = QPointer<PeerListBox>(box.get());
 	controller->show(Ui::MakeConfirmBox({
 		.text = text,
-		.confirmed = [=] {
+		.confirmed = [=](Fn<void()> close) {
 			if (const auto strongController = weakController.get()) {
 				ExecuteSelected(
 					not_null<Window::SessionController*>(strongController),
@@ -228,6 +228,7 @@ void RunAction(
 			if (weakBox) {
 				weakBox->closeBox();
 			}
+			close();
 		},
 		.confirmText = tr::lng_box_ok(tr::now),
 	}));
