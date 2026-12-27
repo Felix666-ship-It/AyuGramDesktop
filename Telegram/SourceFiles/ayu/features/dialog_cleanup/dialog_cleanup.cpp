@@ -216,22 +216,28 @@ void RunAction(
 			+ u" 个聊天（我创建的无法直接退出，个人为双方删除，机器人为停用屏蔽并移出文件夹），是否继续？"_q);
 	const auto weakController = base::make_weak(controller.get());
 	const auto weakBox = QPointer<PeerListBox>(box.get());
-	controller->show(Ui::MakeConfirmBox({
+	const auto confirmHolder =
+		std::make_shared<QPointer<Ui::BoxContent>>();
+	auto confirm = Ui::MakeConfirmBox({
 		.text = text,
-		.confirmed = [=](Fn<void()> close) {
+		.confirmed = [=] {
 			if (const auto strongController = weakController.get()) {
 				ExecuteSelected(
 					not_null<Window::SessionController*>(strongController),
 					peers,
 					dissolve);
 			}
+			if (const auto confirmBox = *confirmHolder) {
+				confirmBox->closeBox();
+			}
 			if (weakBox) {
 				weakBox->closeBox();
 			}
-			close();
 		},
 		.confirmText = tr::lng_box_ok(tr::now),
-	}));
+	});
+	*confirmHolder = confirm.data();
+	controller->show(std::move(confirm));
 }
 
 class Controller final : public ChatsListBoxController {
