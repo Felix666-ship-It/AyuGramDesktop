@@ -308,6 +308,12 @@ protected:
 	std::unique_ptr<ChatsListBoxController::Row> createRow(
 			not_null<History*> history) override {
 		const auto peer = history->peer;
+		// Show only real dialogs (main list or archive). Contacts without
+		// a chat live in contactsNoChatsList and cannot be removed by
+		// deleting a conversation, so keep them out of this cleanup list.
+		if (!history->inChatList() && !history->folder()) {
+			return nullptr;
+		}
 		if (_group != Group::Inaccessible && !IsGroupOrChannel(peer)) {
 			return nullptr;
 		}
